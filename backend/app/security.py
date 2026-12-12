@@ -74,29 +74,35 @@ def mask_api_key(plaintext: str) -> str:
     return f"{plaintext[:4]}...{plaintext[-4:]}"
 
 
-def get_current_user(
-    credentials: Optional[HTTPAuthorizationCredentials] = Depends(bearer_scheme),
-    request: Request = None,
-    db: Session = Depends(get_db),
-) -> User:
-    token: Optional[str] = None
-    if credentials and credentials.credentials:
-        token = credentials.credentials
-    elif request is not None:
-        token = request.query_params.get("token")
-    if not token:
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail="Authentication required. Please sign in.",
+LOCAL_USER_EMAIL = "creator@robloxstudio.local"
+
+
+def get_local_user(db: Session) -> User:
+    """Return the persistent single-user workspace account used without login."""
+    user = db.query(User).filter(User.email == LOCAL_USER_EMAIL).first()
+    if not user:
+        user = db.query(User).filter(User.is_active == True).first()
+    if not user:
+        user = User(
+            email=LOCAL_USER_EMAIL,
+            username="Studio Creator",
+            hashed_password=hash_password("local-workspace-only"),
+            is_active=True,
         )
-    payload = decode_access_token(token)
-    user_id = payload.get("sub")
-    if not user_id:
-        raise HTTPException(status_code=401, detail="Invalid token subject")
-    user = db.get(User, user_id)
-    if not user or not user.is_active:
-        raise HTTPException(status_code=401, detail="User account not found or inactive")
+        db.add(user)
+        db.commit()
+        db.refresh(user)
+
+    from app.models import UserSettings
+
+    if not db.query(UserSettings).filter(UserSettings.user_id == user.id).first():
+        db.add(UserSettings(user_id=user.id))
+        db.commit()
     return user
+
+
+def get_current_user(db: Session = Depends(get_db)) -> User:
+    return get_local_user(db)
 
 
 class InMemoryRateLimiter:

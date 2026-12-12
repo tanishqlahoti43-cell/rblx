@@ -694,6 +694,24 @@ function SceneInspector({
           />
         </div>
       </div>
+
+      <div>
+        <label className="block text-xs text-slate-400 mb-1">Upload Scene Image (optional)</label>
+        <input
+          type="file"
+          accept="image/png,image/jpeg,image/webp"
+          disabled={busy}
+          onChange={async (e) => {
+            const file = e.target.files?.[0];
+            if (!file) return;
+            const fd = new FormData();
+            fd.append("file", file);
+            await apiFetch<Scene>(`/api/editor/scenes/${scene.id}/image`, { method: "POST", body: fd });
+            window.location.reload();
+          }}
+          className="block w-full text-xs text-slate-300 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-blue-600 file:text-white"
+        />
+      </div>
     </div>
   );
 }

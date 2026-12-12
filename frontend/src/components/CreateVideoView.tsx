@@ -32,6 +32,8 @@ export function CreateVideoView({
   const [paidApproved, setPaidApproved] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [dialogueOverride, setDialogueOverride] = useState("");
+  const [referenceImage, setReferenceImage] = useState<File | null>(null);
 
   const llmList = providers.filter((p) => p.category === "llm");
   const visList = providers.filter((p) => p.category === "visual");
@@ -63,10 +65,17 @@ export function CreateVideoView({
           bgm_asset_id: bgmId || undefined,
           subtitle_style: subtitleStyle,
           paid_approved: paidApproved,
+          dialogue_override: dialogueOverride.trim() || undefined,
         }),
       });
       onCreated(proj);
       onNavigate("home", proj.id);
+
+      if (referenceImage) {
+        const fd = new FormData();
+        fd.append("file", referenceImage);
+        await apiFetch(`/api/projects/${proj.id}/images`, { method: "POST", body: fd });
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to queue video project");
     } finally {
@@ -249,6 +258,31 @@ export function CreateVideoView({
               <option value="none">No Burned-In Subtitles</option>
             </select>
           </div>
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+            Dialogue / Narration (optional)
+          </label>
+          <textarea
+            rows={3}
+            value={dialogueOverride}
+            onChange={(e) => setDialogueOverride(e.target.value)}
+            placeholder="Add exact lines, character dialogue, or narration you want included..."
+            className="w-full px-4 py-3 rounded-2xl bg-slate-900/90 border border-slate-700 text-sm text-white"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs font-semibold text-slate-300 mb-1.5">
+            Reference Image (optional)
+          </label>
+          <input
+            type="file"
+            accept="image/png,image/jpeg,image/webp"
+            onChange={(e) => setReferenceImage(e.target.files?.[0] || null)}
+            className="block w-full text-xs text-slate-300 file:mr-3 file:px-3 file:py-2 file:rounded-lg file:border-0 file:bg-violet-600 file:text-white"
+          />
         </div>
 
         {selectedPaid.length > 0 && (

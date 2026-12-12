@@ -105,6 +105,7 @@ class ProjectCreateRequest(BaseModel):
     bgm_asset_id: Optional[str] = None
     subtitle_style: str = Field(default="bold_roblox")
     paid_approved: bool = False
+    dialogue_override: Optional[str] = None
 
 
 class SceneUpdateRequest(BaseModel):
@@ -164,3 +165,25 @@ class AgentRunRequest(BaseModel):
     visual_provider: Optional[str] = None
     tts_provider: Optional[str] = None
     paid_approved: bool = False
+
+
+class ProjectOut(BaseModel):
+    id: str
+    title: str
+    prompt: str
+    script_id: Optional[str]
+    genre: Optional[str]
+    style: Optional[str]
+    aspect_ratio: str
+    target_duration_sec: Optional[int]
+    llm_provider: Optional[str]
+    visual_provider: Optional[str]
+    tts_provider: Optional[str]
+    bgm_asset_id: Optional[str]
+    subtitle_style: str
+    paid_approved: bool
+    created_at: datetime
+    updated_at: datetime
+    user_id: str
+
+    model_config = {"from_attributes": True}

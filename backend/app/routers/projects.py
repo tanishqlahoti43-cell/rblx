@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
@@ -105,8 +105,12 @@ def create_project(
         if not script or script.user_id != user.id:
             raise HTTPException(status_code=404, detail="Referenced script not found.")
 
+    effective_prompt = payload.prompt.strip()
+    if payload.dialogue_override and payload.dialogue_override.strip():
+        effective_prompt += "\n\nDialogue / narration guidance:\n" + payload.dialogue_override.strip()
+
     detected_g, detected_fmt, detected_dur = detect_prompt_intent(
-        payload.prompt, payload.genre, payload.style, payload.target_duration_sec
+        effective_prompt, payload.genre, payload.style, payload.target_duration_sec
     )
 
     paid_list = [p for p in (llm_p, vis_p, tts_p) if is_paid_provider(p)]
@@ -116,7 +120,7 @@ def create_project(
         user_id=user.id,
         script_id=payload.script_id,
         title=payload.title or "Untitled Roblox Video",
-        prompt=payload.prompt,
+        prompt=effective_prompt,
         genre=payload.genre or detected_g,
         style=payload.style or detected_fmt,
         aspect_ratio=payload.aspect_ratio,
@@ -131,6 +135,8 @@ def create_project(
         metadata_json={
             "target_duration_sec": detected_dur,
             "paid_services": paid_list,
+            "dialogue_override": (payload.dialogue_override or "").strip(),
+            "reference_images": [],
         },
     )
     db.add(project)
@@ -285,3 +291,64 @@ def get_project_thumbnail(
     if not path:
         raise HTTPException(status_code=404, detail="Thumbnail not found.")
     return FileResponse(path, media_type="image/png")
+
+
+@router.post("/{project_id}/reference-images")
+def upload_reference_images(
+    project_id: str,
+    files: list[UploadFile] = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = db.get(Project, project_id)
+    if not project or project.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    file_urls = []
+    for file in files:
+        if file.content_type not in ["image/png", "image/jpeg", "image/jpg"]:
+            raise HTTPException(status_code=400, detail="Invalid file type. Only PNG and JPEG images are allowed.")
+        if file.size > 5 * 1024 * 1024:
+            raise HTTPException(status_code=400, detail="File size exceeds the 5MB limit.")
+
+        # Save the file to storage
+        file_path = f"projects/{project_id}/references/{uuid.uuid4()}.{file.filename.split('.')[-1]}"
+        storage.save(file.file, file_path)
+        file_urls.append(storage.resolve(file_path))
+
+    # Update the project's metadata with the new reference image URLs
+    metadata = project.metadata_json or {}
+    metadata["reference_images"] = metadata.get("reference_images", []) + file_urls
+    project.metadata_json = metadata
+    db.commit()
+    db.refresh(project)
+
+    return {"uploaded": True, "file_urls": file_urls}
+
+
+@router.post("/{project_id}/images")
+async def upload_project_image(
+    project_id: str,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    project = db.get(Project, project_id)
+    if not project or project.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    ext = (file.filename or "reference.png").rsplit(".", 1)[-1].lower()
+    if ext not in ("png", "jpg", "jpeg", "webp"):
+        raise HTTPException(status_code=400, detail="Only PNG, JPG, or WebP images are allowed.")
+    data = await file.read()
+    if len(data) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Uploaded image exceeds 15 MB limit.")
+    rel = f"uploads/{project.id}_reference_{uuid.uuid4().hex[:10]}.{ext}"
+    storage.save_bytes(rel, data)
+    meta = dict(project.metadata_json or {})
+    images = list(meta.get("reference_images") or [])
+    images.append(rel)
+    meta["reference_images"] = images[-10:]
+    project.metadata_json = meta
+    db.commit()
+    db.refresh(project)
+    return {"uploaded": rel, "reference_images": meta["reference_images"]}

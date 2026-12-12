@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
+import uuid
 
 from app.database import get_db
 from app.models import Project, Scene, User
@@ -224,3 +225,61 @@ def download_export(
         media_type="video/mp4",
         headers={"Content-Disposition": f'attachment; filename="{filename}"'},
     )
+
+
+@router.post("/scenes/{scene_id}/replace-image")
+async def replace_scene_image(
+    scene_id: str,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    scene = db.get(Scene, scene_id)
+    if not scene:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+    project = db.get(Project, scene.project_id)
+    if not project or project.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Project not found.")
+
+    # Generate a new filename and save the uploaded file
+    ext = file.filename.split(".")[-1]
+    new_filename = f"scene_{scene_id}_image.{ext}"
+    file_path = f"uploads/{new_filename}"
+    with open(file_path, "wb") as buffer:
+        content = await file.read()
+        buffer.write(content)
+
+    # Update the scene's visual_path and commit the change
+    scene.visual_path = file_path
+    db.commit()
+    db.refresh(scene)
+
+    return {"message": "Scene image replaced successfully.", "new_visual_path": file_path}
+
+
+@router.post("/scenes/{scene_id}/image")
+async def upload_scene_image(
+    scene_id: str,
+    file: UploadFile = File(...),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    scene = db.get(Scene, scene_id)
+    if not scene:
+        raise HTTPException(status_code=404, detail="Scene not found.")
+    project = db.get(Project, scene.project_id)
+    if not project or project.user_id != user.id:
+        raise HTTPException(status_code=404, detail="Project not found.")
+    ext = (file.filename or "scene.png").rsplit(".", 1)[-1].lower()
+    if ext not in ("png", "jpg", "jpeg", "webp"):
+        raise HTTPException(status_code=400, detail="Only PNG, JPG, or WebP images are allowed.")
+    data = await file.read()
+    if len(data) > 15 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Uploaded image exceeds 15 MB limit.")
+    rel = f"uploads/{project.id}_scene_{uuid.uuid4().hex[:10]}.{ext}"
+    storage.save_bytes(rel, data)
+    scene.visual_path = rel
+    scene.status = "edited"
+    db.commit()
+    db.refresh(scene)
+    return _serialize_scene(scene)

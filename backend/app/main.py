@@ -19,7 +19,7 @@ from app.routers import (
     settings_router,
     voices,
 )
-from app.security import decode_access_token, rate_limiter
+from app.security import get_local_user, rate_limiter
 from app.seed import seed_defaults
 from app.services.job_worker import job_worker
 from app.ws_manager import ws_manager
@@ -81,16 +81,13 @@ def health():
 
 
 @app.websocket("/ws/events")
-async def websocket_events(websocket: WebSocket, token: str):
+async def websocket_events(websocket: WebSocket):
+    db = SessionLocal()
     try:
-        payload = decode_access_token(token)
-        user_id = payload.get("sub")
-        if not user_id:
-            await websocket.close(code=4401)
-            return
-    except Exception:
-        await websocket.close(code=4401)
-        return
+        user = get_local_user(db)
+        user_id = user.id
+    finally:
+        db.close()
 
     await ws_manager.connect(user_id, websocket)
     try:

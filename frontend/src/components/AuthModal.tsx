@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import { Lock, Sparkles } from "lucide-react";
-import { apiFetch, setToken } from "@/lib/api";
+import { apiFetch } from "@/lib/api";
 import { User } from "@/lib/types";
 
 interface AuthModalProps {
@@ -28,7 +28,6 @@ export function AuthModal({ onAuthenticated }: AuthModalProps) {
         method: "POST",
         body: JSON.stringify(body),
       });
-      setToken(res.access_token);
       onAuthenticated(res.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Authentication failed");
@@ -44,7 +43,6 @@ export function AuthModal({ onAuthenticated }: AuthModalProps) {
       const res = await apiFetch<{ access_token: string; user: User }>("/api/auth/demo", {
         method: "POST",
       });
-      setToken(res.access_token);
       onAuthenticated(res.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to initialize workspace");

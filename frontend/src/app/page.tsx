@@ -2,7 +2,6 @@
 
 import React, { useCallback, useEffect, useState } from "react";
 import { AIModelsView } from "@/components/AIModelsView";
-import { AuthModal } from "@/components/AuthModal";
 import { AutonomousAgentView } from "@/components/AutonomousAgentView";
 import { CreateVideoView } from "@/components/CreateVideoView";
 import { HomeView } from "@/components/HomeView";
@@ -13,7 +12,7 @@ import { SettingsView } from "@/components/SettingsView";
 import { Sidebar } from "@/components/Sidebar";
 import { VideoEditorView } from "@/components/VideoEditorView";
 import { VoiceLibraryView } from "@/components/VoiceLibraryView";
-import { apiFetch, connectEventsWS, getToken, setToken } from "@/lib/api";
+import { apiFetch, connectEventsWS } from "@/lib/api";
 import {
   AgentRun,
   ApiKeyItem,
@@ -31,9 +30,14 @@ import {
   VoicePreset,
 } from "@/lib/types";
 
+const LOCAL_USER: User = {
+  id: "local-studio-user",
+  email: "creator@robloxstudio.local",
+  username: "Studio Creator",
+  created_at: "",
+};
+
 export default function StudioApp() {
-  const [user, setUser] = useState<User | null>(null);
-  const [checkingAuth, setCheckingAuth] = useState(true);
   const [section, setSection] = useState<NavSection>("home");
   const [editorProjectId, setEditorProjectId] = useState<string | null>(null);
 
@@ -118,22 +122,10 @@ export default function StudioApp() {
   ]);
 
   useEffect(() => {
-    const tok = getToken();
-    if (!tok) {
-      Promise.resolve().then(() => setCheckingAuth(false));
-      return;
-    }
-    apiFetch<User>("/api/auth/me")
-      .then((u) => {
-        setUser(u);
-        return bootstrapAll();
-      })
-      .catch(() => setToken(null))
-      .finally(() => setCheckingAuth(false));
+    bootstrapAll();
   }, [bootstrapAll]);
 
   useEffect(() => {
-    if (!user) return;
     const ws = connectEventsWS((event, data) => {
       if (event === "project_progress") {
         const pid = String(data.project_id || "");
@@ -177,7 +169,7 @@ export default function StudioApp() {
       clearInterval(poller);
       ws?.close();
     };
-  }, [user, refreshProjects, refreshAgent, refreshScripts]);
+  }, [refreshProjects, refreshAgent, refreshScripts]);
 
   function handleNavigate(target: NavSection, projectId?: string) {
     if (projectId) setEditorProjectId(projectId);
@@ -201,25 +193,6 @@ export default function StudioApp() {
     await refreshProjects();
   }
 
-  if (checkingAuth) {
-    return (
-      <div className="min-h-screen flex items-center justify-center text-sm text-slate-400">
-        Loading Roblox AI Video Studio...
-      </div>
-    );
-  }
-
-  if (!user) {
-    return (
-      <AuthModal
-        onAuthenticated={(u) => {
-          setUser(u);
-          bootstrapAll();
-        }}
-      />
-    );
-  }
-
   const activeJobsCount = projects.filter((p) => p.status === "running" || p.status === "queued").length;
 
   return (
@@ -227,12 +200,8 @@ export default function StudioApp() {
       <Sidebar
         active={section}
         onSelect={handleNavigate}
-        user={user}
+        user={LOCAL_USER}
         activeJobsCount={activeJobsCount}
-        onLogout={() => {
-          setToken(null);
-          setUser(null);
-        }}
       />
 
       <main className="flex-1 p-4 sm:p-6 lg:p-8 overflow-y-auto">

@@ -9,7 +9,6 @@ import {
   FolderKanban,
   Home,
   Library,
-  LogOut,
   Mic,
   Settings,
   Sparkles,
@@ -21,7 +20,6 @@ interface SidebarProps {
   active: NavSection;
   onSelect: (section: NavSection) => void;
   user: User;
-  onLogout: () => void;
   activeJobsCount: number;
 }
 
@@ -38,7 +36,7 @@ const NAV_ITEMS: Array<{ id: NavSection; label: string; icon: React.ComponentTyp
   { id: "settings", label: "Settings", icon: Settings },
 ];
 
-export function Sidebar({ active, onSelect, user, onLogout, activeJobsCount }: SidebarProps) {
+export function Sidebar({ active, onSelect, user, activeJobsCount }: SidebarProps) {
   return (
     <aside className="w-full lg:w-64 shrink-0 glass-panel border-r border-slate-800/80 flex flex-col justify-between p-4">
       <div>
@@ -81,18 +79,9 @@ export function Sidebar({ active, onSelect, user, onLogout, activeJobsCount }: S
         </nav>
       </div>
 
-      <div className="mt-6 pt-4 border-t border-slate-800/80 flex items-center justify-between gap-2">
-        <div className="min-w-0">
-          <p className="text-xs font-semibold text-white truncate">{user.username}</p>
-          <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
-        </div>
-        <button
-          onClick={onLogout}
-          title="Sign out"
-          className="p-2 rounded-lg text-slate-400 hover:text-rose-300 hover:bg-rose-500/10 transition"
-        >
-          <LogOut className="w-4 h-4" />
-        </button>
+      <div className="mt-6 pt-4 border-t border-slate-800/80">
+        <p className="text-xs font-semibold text-white truncate">{user.username}</p>
+        <p className="text-[11px] text-slate-400 truncate">{user.email}</p>
       </div>
     </aside>
   );
